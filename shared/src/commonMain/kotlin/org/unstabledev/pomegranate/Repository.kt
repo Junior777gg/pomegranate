@@ -131,51 +131,54 @@ object Repository {
         }
     }
 
-    suspend fun sendInGroup(clients: MutableList<String>, messagesList: MutableList<MessageDC>) = withContext(Dispatchers.IO) {
-        if (clients.isEmpty()) {return@withContext}
-        if (clients.size == 1) {
-            val observer = availablePersons[clients.first()]?.first()
-            if (observer != null) {
-                messagesList.forEach { message ->
-                    val currentMessage = message.apply {
-                        supData = Json.encodeToString(clients).encodeToByteArray()
-                    }
-                    observer.sendMessage(currentMessage)
-                }
-            } else {
-                messagesList.forEach { message ->
-                    message.apply {
-                        supData = Json.encodeToString(clients).encodeToByteArray()
-                    }
-                }
-                startMessaging(clients.first(), messagesList)
+    suspend fun sendInGroup(clients: MutableList<String>, messagesList: MutableList<MessageDC>) =
+        withContext(Dispatchers.IO) {
+            if (clients.isEmpty()) {
+                return@withContext
             }
-            return@withContext
-        }
-        val pair = if (clients.size % 2 == 0) {
-            clients.chunked(clients.size / 2)
-        } else {
-            clients.chunked((clients.size - 1) / 2)
-        }
-        for (each in pair) {
-            val observer = availablePersons[each.first()]?.first()
-            if (observer != null) {
-                messagesList.forEach { message ->
-                    val currentMessage = message.apply {
-                        supData = Json.encodeToString(clients).encodeToByteArray()
+            val threeClients = mutableListOf<String>().apply {
+                add(clients.random())
+                add(clients.random())
+                add(clients.random())
+            }
+            if (clients.size == 1) {
+                val observer = availablePersons[clients.first()]?.first()
+                if (observer != null) {
+                    messagesList.forEach { message ->
+                        val currentMessage = message.apply {
+                            supData = Json.encodeToString(clients).encodeToByteArray()
+                        }
+                        observer.sendMessage(currentMessage)
                     }
-                    observer.sendMessage(currentMessage)
-                }
-            } else {
-                messagesList.forEach { message ->
-                    message.apply {
-                        supData = Json.encodeToString(each).encodeToByteArray()
+                } else {
+                    messagesList.forEach { message ->
+                        message.apply {
+                            supData = Json.encodeToString(clients).encodeToByteArray()
+                        }
                     }
+                    startMessaging(clients.first(), messagesList)
                 }
-                startMessaging(each.first(), messagesList)
+                return@withContext
+            }
+            threeClients.forEach { client ->
+                val observer = availablePersons[client]?.first()
+                if (observer != null) {
+                    messagesList.forEach { message ->
+                        val currentMessage = message.apply {
+                            supData = Json.encodeToString(clients).encodeToByteArray()
+                        }
+                        observer.sendMessage(currentMessage)
+                    }
+                } else {
+                    messagesList.forEach { message ->
+                        message.apply {
+                            supData = Json.encodeToString(clients).encodeToByteArray()
+                        }
+                    }
+                    startMessaging(client, messagesList)
+                }
             }
         }
-    }
 
     fun createMessage(
         chatDC: ChatDC,

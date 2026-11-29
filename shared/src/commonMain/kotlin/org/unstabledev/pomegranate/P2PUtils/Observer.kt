@@ -19,6 +19,7 @@ import org.unstabledev.pomegranate.Repository
 import org.unstabledev.pomegranate.Repository.currentCall
 import org.unstabledev.pomegranate.Repository.currentCallState
 import org.unstabledev.pomegranate.Repository.pomegranatePath
+import org.unstabledev.pomegranate.api.ext.Gravatar
 import org.unstabledev.pomegranate.common.AppSettings
 import org.unstabledev.pomegranate.common.AppTracer
 import org.unstabledev.pomegranate.common.SecurityConfig
@@ -106,6 +107,9 @@ class Observer(
                         messageDC.apply {
                             chatName = chatDC.chatName
                             chatCreator = chatDC.chatCreator
+                        }
+                        if (messageDC.chatType == ChatDC.Companion.ChatTypes.GROUP){
+                            Repository.sendInGroup(chatDC.personsEmails, mutableListOf(messageDC))
                         }
 
                         val isCall = messageDC.type == MessageDC.BEGIN_CALL
@@ -230,13 +234,15 @@ class Observer(
             chatDao.upsert(chat)
             return chat
         }else {
-            return ChatDC(
+            val chat = ChatDC(
                 chatName = message.chatName,
                 chatCreator = message.chatCreator,
                 chatType = message.chatType,
                 personsEmails = Json.decodeFromString(message.supData.decodeToString()),
                 pinnedMessages = mutableListOf()
             )
+            chatDao.upsert(chat)
+            return chat
         }
     }
 
@@ -245,7 +251,8 @@ class Observer(
         if (person != null) {
             return person
         }
-        person = PersonDC(email)
+        val profile = Gravatar.getProfile(email)
+        person = PersonDC(email, profile = Json.encodeToString(profile))
         personDao.insert(person)
         return person
     }
