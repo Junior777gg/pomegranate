@@ -69,6 +69,8 @@ interface MessagesDao {
     @Query("SELECT * FROM messages " +
             "WHERE chatName = :name ORDER BY `time` DESC LIMIT 1")
     fun getLastByNameFlow(name: String): Flow<MessageDC?>
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE messageCreator = :creator AND time = :time LIMIT 1)")
+    suspend fun exist(creator: String, time: Long): Boolean
 
     @Delete
     suspend fun delete(message: MessageDC)

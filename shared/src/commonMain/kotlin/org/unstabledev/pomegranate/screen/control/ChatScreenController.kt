@@ -35,17 +35,23 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            chatDC.value = chatDao.getByKey(chatKey).first()
+            chatDao.getByKey(chatKey).collect { chat ->
+                chatDC.value = chat
+            }
         }
     }
 
-    fun getChat() = chatDC.value!!
-    fun setChat(newChatDC: ChatDC) { chatDC.value=newChatDC }
+    fun getChat() = chatDC
+    fun setChat(newChatDC: ChatDC) {
+        viewModelScope.launch(Dispatchers.IO) {
+            chatDao.upsert(newChatDC)
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val messages: StateFlow<List<MessageDC>> = _pageSize
         .flatMapLatest { limit ->
-            messagesDao.getPaged(getChat().chatCreator, getChat().chatType, limit)
+            messagesDao.getPaged(getChat().value!!.chatCreator, getChat().value!!.chatType, limit)
         }
         .stateIn(
             scope = viewModelScope,
@@ -60,20 +66,29 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
     fun send(message: String? = null, files: List<KMPFile>, type: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val messagesList = mutableListOf<MessageDC>()
-            val currentChat = getChat()
+            val currentChat = getChat().value!!
 
-            val totalItems = (if (message!=null) 1 else 0) + files.size
-            val bulkGroupId = if (totalItems>1) Clock.System.now().toEpochMilliseconds() else 0L
+            val totalItems = (if (message != null) 1 else 0) + files.size
+            val bulkGroupId = if (totalItems > 1) Clock.System.now().toEpochMilliseconds() else 0L
             if (message != null && type == MessageDC.TEXT) {
                 val messageDC =
-                    Repository.createMessage(currentChat, message = message, type = MessageDC.TEXT, bulkId = bulkGroupId)
+                    Repository.createMessage(
+                        currentChat,
+                        message = message,
+                        type = MessageDC.TEXT,
+                        bulkId = bulkGroupId
+                    )
                 messagesDao.insert(messageDC)
                 messagesList.add(messageDC)
             }
             if (message == null && type == MessageDC.INVITE) {
                 val messageDC =
-                    Repository.createMessage(currentChat, type = MessageDC.INVITE,
-                        supData = Json.encodeToString(currentChat.personsEmails).encodeToByteArray(), bulkId = bulkGroupId)
+                    Repository.createMessage(
+                        currentChat,
+                        type = MessageDC.INVITE,
+                        supData = Json.encodeToString(currentChat.personsEmails).encodeToByteArray(),
+                        bulkId = bulkGroupId
+                    )
                 messagesDao.insert(messageDC)
                 messagesList.add(messageDC)
             }
@@ -124,25 +139,28 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
 
     fun deleteChat() {
         viewModelScope.launch(Dispatchers.Default) {
-            chatDao.delete(getChat())
-            messagesDao.deleteAll(getChat().chatName, getChat().chatCreator, getChat().chatType)
+            val currentChat = getChat().value!!
+            chatDao.delete(currentChat)
+            messagesDao.deleteAll(currentChat.chatName, currentChat.chatCreator, currentChat.chatType)
             onChatDelete()
         }
     }
 
     fun deleteMessages() {
+        val currentChat = getChat().value!!
         viewModelScope.launch(Dispatchers.Default) {
-            messagesDao.deleteAll(getChat().chatName, getChat().chatCreator, getChat().chatType)
+            messagesDao.deleteAll(currentChat.chatName, currentChat.chatCreator, currentChat.chatType)
         }
     }
 
     fun renameChat(name: String?) {
+        val currentChat = getChat().value!!
         viewModelScope.launch(Dispatchers.Default) {
             if (name.isNullOrBlank()) return@launch
-            val newChat = getChat().copy(chatName = name)
-            if (chatDao.exists(newChat.chatName, getChat().chatCreator, getChat().chatType)) return@launch
-            if (getChat().chatType == ChatDC.Companion.ChatTypes.CHAT) {
-                val newPerson = personDao.getByEmail(getChat().personsEmails[0])?.copy(nickname = name)
+            val newChat = currentChat.copy(chatName = name)
+            if (chatDao.exists(newChat.chatName, currentChat.chatCreator, currentChat.chatType)) return@launch
+            if (currentChat.chatType == ChatDC.Companion.ChatTypes.CHAT) {
+                val newPerson = personDao.getByEmail(currentChat.personsEmails[0])?.copy(nickname = name)
                 if (newPerson != null) {
                     personDao.upsert(newPerson)
                 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExitToApp
@@ -64,6 +63,7 @@ fun ChatHeader(
     val settings = AppSettings.state.collectAsState().value
     val isMuted=AppSettings.isMuted(viewModel.chatKey)
     val showMuteChatPopup = remember { mutableStateOf(false) }
+    val chat = viewModel.getChat().collectAsState().value
 
     Row(
         modifier = Modifier
@@ -88,12 +88,12 @@ fun ChatHeader(
             Modifier.clickable(indication = null, interactionSource = null) { onProfileClick() }.weight(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ProfileImage(viewModel.getChat(), useEmoji = settings.emojiPfp)
+            ProfileImage(chat!!, useEmoji = settings.emojiPfp)
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column {
-                val displayName = viewModel.getChat().chatName
+                val displayName = chat.chatName
                 Text(
                     text = displayName,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -218,13 +218,13 @@ fun ChatHeader(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = "${if (viewModel.getChat().chatType==ChatDC.Companion.ChatTypes.GROUP) "Покинуть" else "Удалить"} чат",
+                            text = "${if (chat!!.chatType==ChatDC.Companion.ChatTypes.GROUP) "Покинуть" else "Удалить"} чат",
                             color = MaterialTheme.colorScheme.error
                         )
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (viewModel.getChat().chatType==ChatDC.Companion.ChatTypes.GROUP) Icons.Default.ExitToApp else Icons.Default.Delete,
+                            imageVector = if (chat!!.chatType==ChatDC.Companion.ChatTypes.GROUP) Icons.Default.ExitToApp else Icons.Default.Delete,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.error
                         )

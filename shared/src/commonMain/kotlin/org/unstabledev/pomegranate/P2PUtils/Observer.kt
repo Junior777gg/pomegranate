@@ -108,8 +108,10 @@ class Observer(
                             chatName = chatDC.chatName
                             chatCreator = chatDC.chatCreator
                         }
-                        if (messageDC.chatType == ChatDC.Companion.ChatTypes.GROUP){
-                            Repository.sendInGroup(chatDC.personsEmails, mutableListOf(messageDC))
+                        if (messageDC.chatType == ChatDC.Companion.ChatTypes.GROUP) {
+                            if (!messagesDao.exist(messageDC.messageCreator, messageDC.time)) {
+                                Repository.sendInGroup(chatDC.personsEmails, mutableListOf(messageDC))
+                            }
                         }
 
                         val isCall = messageDC.type == MessageDC.BEGIN_CALL
@@ -131,7 +133,8 @@ class Observer(
                                 val targetTime = messageDC.data.decodeToString().toLong()
                                 val msg = Repository.messagesDao.getByTime(targetTime)
                                 if (msg != null) Repository.messagesDao.delete(msg)
-                            } catch (_: Exception) { }
+                            } catch (_: Exception) {
+                            }
                             canInsertMessage = false
                         }
                         if (messageDC.type == MessageDC.MSG_PIN) {
@@ -141,18 +144,20 @@ class Observer(
                                 val pin = cont[0].toBoolean()
                                 val msg = Repository.messagesDao.getByTime(targetTime)
                                 if (msg != null) {
-                                    val copy=chatDC.pinnedMessages.toMutableList()
+                                    val copy = chatDC.pinnedMessages.toMutableList()
                                     chatDC.pinnedMessages.add(msg.key)
-                                    if(pin) copy.add(msg.key)
+                                    if (pin) copy.add(msg.key)
                                     else copy.remove(msg.key)
                                     scope.launch { Repository.chatDao.upsert(chatDC.copy(pinnedMessages = copy)) }
                                 }
-                            } catch (_: Exception) { }
+                            } catch (_: Exception) {
+                            }
                             canInsertMessage = false
                         }
 
                         if (canInsertMessage && messageDC.type != MessageDC.ACCEPT_CALL && messageDC.isDisplayable()
-                            && !AppSettings.isMuted(chatDC.key)) {
+                            && !AppSettings.isMuted(chatDC.key)
+                        ) {
                             Notifications().push(chatDC.chatName, messageDC.description())
                         }
 
@@ -213,7 +218,7 @@ class Observer(
         }
     }
 
-    suspend fun getChat(emil: String, message: MessageDC): ChatDC{
+    suspend fun getChat(emil: String, message: MessageDC): ChatDC {
         var chat = chatDao.tryGet(message.chatType, emil).first()
         if (chat != null) {
             return chat
@@ -233,7 +238,7 @@ class Observer(
             )
             chatDao.upsert(chat)
             return chat
-        }else {
+        } else {
             val chat = ChatDC(
                 chatName = message.chatName,
                 chatCreator = message.chatCreator,

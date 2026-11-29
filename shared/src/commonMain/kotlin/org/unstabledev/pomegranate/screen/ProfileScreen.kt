@@ -67,7 +67,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -116,18 +115,13 @@ sealed class ProfileState {
     data class Error(val message: String) : ProfileState()
 }
 
-private var ctx_chatDC: ChatDC? = null
-private var ctx_chatKey: Long? = null
-
 @Composable
 fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: String?) {
     val viewModel = viewModel { ProfileScreenController(chatKey) }
     val snackBarHostState = remember { SnackbarHostState() }
     var profileState by remember { mutableStateOf<ProfileState>(ProfileState.Loading) }
     val scope = rememberCoroutineScope()
-
-    ctx_chatDC = viewModel.getChat()
-    ctx_chatKey = chatKey
+    val chat = viewModel.getChat().collectAsState().value!!
 
     val onImagePreviewClick: (MessageDC)->Unit = remember {
         { msg -> navController.navigate(Routes.ImagePreview(msg.key)) }
@@ -136,7 +130,6 @@ fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: Strin
         {
             if(chatKey!=null) {
                 scope.launch {
-                    val chat = viewModel.getChat()!!
                     AppSettings.removePinnedChat(chat.key)
                     Repository.messagesDao.deleteAll(chat.chatName, chat.chatCreator, chat.chatType)
                     Repository.chatDao.delete(chat)
@@ -193,7 +186,7 @@ fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: Strin
                         contentAlignment = Alignment.Center
                     ) { CircularProgressIndicator() }
                 }
-                is ProfileState.Success -> {
+                /*is ProfileState.Success -> {
                     ProfileContent(viewModel, email, snackBarHostState, scope,
                         onImagePreviewClick, onChatDelete, onContactClick,
                         onMutualChatClick)
@@ -202,7 +195,7 @@ fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: Strin
                     ProfileContent(viewModel, email, snackBarHostState, scope,
                         onImagePreviewClick, onChatDelete, onContactClick,
                         onMutualChatClick)
-                }
+                }*/
                 is ProfileState.Error -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -214,18 +207,20 @@ fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: Strin
                         )
                     }
                 }
+                else -> {}
             }
         }
     }
 }
 
-@Composable
+/*@Composable
 private fun ProfileContent(viewModel: ProfileScreenController, email: String?, snackBarHostState: SnackbarHostState,
                            scope: CoroutineScope, setImagePreview: (MessageDC)->Unit,
                            onChatDelete: ()->Unit, onProfileClick: (String)->Unit,
                            onMutualChatClick: (ChatDC)->Unit) {
+    val chat = viewModel.getChat().collectAsState().value!!
     val profilePage = remember { mutableStateOf(ProfilePage.ABOUT) }
-    val person = runBlocking { Repository.personsDao.getByEmail(email?:ctx_chatDC?.chatName?:"null") }
+
     val profile = person?.profile?.deserialize()
     val showGroupAddPrompt = remember { mutableStateOf(false) }
     val redrawIndex = remember { mutableStateOf(false) }
@@ -240,14 +235,14 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                         .padding(top = 24.dp, bottom = 24.dp)
                 ) {
                     if (email == null) {
-                        if (ctx_chatDC != null) ProfileImage(ctx_chatDC!!, 96.dp, useEmoji = settings.emojiPfp)
+                        if (chat != null) ProfileImage(chat!!, 96.dp, useEmoji = settings.emojiPfp)
                         else ProfileImage(null, "null", 96.dp, useEmoji = settings.emojiPfp)
                     } else ProfileImage(person, email, 96.dp, useEmoji = settings.emojiPfp)
 
                     Spacer(Modifier.height(12.dp))
 
                     Text(
-                        text = email ?: ctx_chatDC?.chatName ?: "null",
+                        text = email ?: chat?.chatName ?: "null",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground
@@ -264,8 +259,8 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
             }
 
             item {
-                if (ctx_chatDC != null && ctx_chatKey != null)
-                    ContentSwitcher(ctx_chatDC!!, email, profilePage)
+                if (chat != null && chat != null)
+                    ContentSwitcher(chat!!, email, profilePage)
             }
 
             item {
@@ -297,7 +292,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                                     )
                                     Divider()
                                 }
-                                if (ctx_chatDC?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
+                                if (chat?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
                                     InfoRow(label = "Описание", value = "Тут будет описание группы")
                                 }
                                 if (email != null) {
@@ -311,7 +306,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                                 }
                             }
                         }
-                        if (ctx_chatDC?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
+                        if (chat?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
@@ -321,7 +316,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                                 Column(Modifier.padding(16.dp)) {
                                     Text("Участники", fontWeight = FontWeight.SemiBold)
                                     Column {
-                                        for (contact in ctx_chatDC!!.personsEmails) {
+                                        for (contact in chat!!.personsEmails) {
                                             val menuExpanded = remember { mutableStateOf(false) }
                                             Row(
                                                 Modifier.altClickable({ onProfileClick(contact) },
@@ -333,7 +328,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                                                     modifier = Modifier.weight(2.0f),
                                                     useEmoji = settings.emojiPfp
                                                 )
-                                                if (contact == ctx_chatDC!!.chatCreator) {
+                                                if (contact == chat!!.chatCreator) {
                                                     Spacer(Modifier.width(3.dp))
                                                     Icon(
                                                         painter = painterResource(Res.drawable.owner),
@@ -384,7 +379,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                                                                 onClick = {
                                                                     scope.launch {
                                                                         val emails =
-                                                                            ctx_chatDC!!.personsEmails.toMutableList()
+                                                                            chat!!.personsEmails.toMutableList()
                                                                         emails.remove(contact)
                                                                         ctx_chatDC =
                                                                             Repository.chatDao.upsertAndGet(
@@ -502,7 +497,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                     val em = addUserState.text.toString()
                     Text(
                         "Добавить",
-                        Modifier.clickable(em.isNotBlank()/*&&Util.isValidEmail(em)*/) {
+                        Modifier.clickable(em.isNotBlank()*//*&&Util.isValidEmail(em)*//*) {
                             if (ctx_chatDC != null) {
                                 scope.launch {
                                     val emails = ctx_chatDC!!.personsEmails.toMutableList()
@@ -527,7 +522,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
             )
         }
     }
-}
+}*/
 
 private object ProfilePage {
     const val ABOUT=0

@@ -77,6 +77,7 @@ fun ChatScreen(
     val viewModel = viewModel(key = chatKey.toString()) {
         ChatScreenController(chatKey, onChatDelete)
     }
+    val chat = viewModel.getChat().collectAsState().value!!
     val scope = rememberCoroutineScope()
     val snackBarHostState = remember { SnackbarHostState() }
 
@@ -136,7 +137,7 @@ fun ChatScreen(
                 var back: (() -> Unit)? = null
                 if (canBack) back = {
                     if (messages.value.isEmpty() &&
-                        viewModel.getChat().chatType != ChatDC.Companion.ChatTypes.GROUP) scope.launch { viewModel.deleteChat()
+                        chat.chatType != ChatDC.Companion.ChatTypes.GROUP) scope.launch { viewModel.deleteChat()
                         viewModel.deleteMessages() }
                     DraftManager.save()
                     navController.navigate(Routes.Home())
@@ -151,8 +152,8 @@ fun ChatScreen(
                         viewModel.send(message = null, type = MessageDC.BEGIN_CALL, files = listOf())
                     },
                     {
-                        if(viewModel.getChat().chatType==ChatDC.Companion.ChatTypes.GROUP) navController.navigate(Routes.Profile(chatKey, null))
-                        else navController.navigate(Routes.Profile(chatKey, viewModel.getChat().personsEmails.first()))
+                        if(chat.chatType==ChatDC.Companion.ChatTypes.GROUP) navController.navigate(Routes.Profile(chatKey, null))
+                        else navController.navigate(Routes.Profile(chatKey, chat.personsEmails.first()))
                     },
                     {
                         scope.launch {
@@ -191,16 +192,16 @@ fun ChatScreen(
                             message, { navController.navigate(Routes.ImagePreview(message.key)) },
                             { viewModel.send(message=it.toString(), files=listOf(), type=MessageDC.MSG_DELETE) },
                             {msg,everyone->
-                                val isUnpinning=viewModel.getChat().pinnedMessages.contains(msg.key)
-                                val copy=viewModel.getChat().pinnedMessages.toMutableList()
+                                val isUnpinning=chat.pinnedMessages.contains(msg.key)
+                                val copy=chat.pinnedMessages.toMutableList()
                                 if(!isUnpinning) copy.add(msg.key)
                                 else copy.remove(msg.key)
-                                viewModel.setChat(viewModel.getChat().copy(pinnedMessages = copy))
-                                scope.launch { Repository.chatDao.upsert(viewModel.getChat().copy(pinnedMessages = copy)) }
+                                viewModel.setChat(chat.copy(pinnedMessages = copy))
+                                scope.launch { Repository.chatDao.upsert(chat.copy(pinnedMessages = copy)) }
                                 if(everyone) viewModel.send(message=(!isUnpinning).toString()+":"+msg.time.toString(), files=listOf(), type=MessageDC.MSG_PIN)
                             }, {},
                             scope, snackBarHostState, settings.parseMarkdown,
-                            sameSender, viewModel.getChat().pinnedMessages.contains(message.key))
+                            sameSender, chat.pinnedMessages.contains(message.key))
 
                         if(settings.displayTimeMarksChat) {
                             if (index == messages.value.size - 1) {
@@ -225,26 +226,19 @@ fun ChatScreen(
                     }
                 }
             }
-            key(viewModel.getChat().pinnedMessages.size) {
-                if (viewModel.getChat().pinnedMessages.isNotEmpty()) {
+            key(chat.pinnedMessages.size) {
+                if (chat.pinnedMessages.isNotEmpty()) {
                     Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 56.dp)) {
                         val msg = remember { mutableStateOf<MessageDC?>(null) }
                         scope.launch {
-                            msg.value = Repository.messagesDao.get(viewModel.getChat().pinnedMessages.last())
+                            msg.value = Repository.messagesDao.get(chat.pinnedMessages.last())
                         }
                         if (msg.value != null) {
                             val m = msg.value!!
                             PinnedMessageDisplay(m, {
-                                val copy = viewModel.getChat().pinnedMessages.toMutableList()
-                                val c=viewModel.getChat()
-                                viewModel.setChat(c)
+                                val copy = chat.pinnedMessages.toMutableList()
                                 copy.remove(m.key)
-                                viewModel.setChat(viewModel.getChat().copy(pinnedMessages = copy))
-                                scope.launch {
-                                    Repository.chatDao.upsert(
-                                        viewModel.getChat().copy(pinnedMessages = copy)
-                                    )
-                                }
+                                viewModel.setChat(chat.copy(pinnedMessages = copy))
                                 //if(everyone) viewModel.send(message=(false).toString()+":"+msg.time.toString(), files=listOf(), type=MessageDC.MSG_PIN)
                             })
                         }
@@ -307,7 +301,7 @@ fun ChatScreen(
                 onDismissRequest = { showDeleteChatPopup = false },
                 title = {
                     Text(
-                        "Вы уверены что хотите ${if(viewModel.getChat().chatType==ChatDC.Companion.ChatTypes.GROUP) "покинуть" else "удалить"} чат?",
+                        "Вы уверены что хотите ${if(chat.chatType==ChatDC.Companion.ChatTypes.GROUP) "покинуть" else "удалить"} чат?",
                         color = MaterialTheme.colorScheme.onBackground
                     ) },
                 text = {

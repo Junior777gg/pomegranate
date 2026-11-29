@@ -5,12 +5,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.unstabledev.pomegranate.Repository
 import org.unstabledev.pomegranate.api.ext.Gravatar
 import org.unstabledev.pomegranate.database.ChatDC
@@ -25,7 +21,9 @@ class ProfileScreenController(val chatKey: Long?) : ViewModel() {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            chat.value = if (chatKey!=null) chatDao.getByKey(chatKey).first() else null
+            chatDao.getByKey(chatKey!!).collect { chatDC ->
+                chat.value = chatDC
+            }
         }
     }
     suspend fun getProfile(email: String): Profile? = withContext(Dispatchers.IO) {
@@ -34,11 +32,11 @@ class ProfileScreenController(val chatKey: Long?) : ViewModel() {
         }
     }
 
-    fun getChat() = chat.value
+    fun getChat() = chat
 
     fun invite(email: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val curChat = getChat()!!
+            val curChat = chat.value!!
             if (curChat.personsEmails.contains(email)) return@launch
             val currentChat = curChat.apply {
                 personsEmails.add(email)

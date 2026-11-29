@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +31,7 @@ import org.unstabledev.pomegranate.screen.control.ChatScreenController
 
 @Composable
 fun NewContactWidget(viewModel: ChatScreenController) {
+    val chat = viewModel.getChat().collectAsState().value!!
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -46,12 +48,11 @@ fun NewContactWidget(viewModel: ChatScreenController) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = viewModel.getChat().chatName,
+                text = chat.chatName,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            val chat = viewModel.getChat()
             when (chat.chatType) {
                 ChatDC.Companion.ChatTypes.CHAT -> {
                     val profile = viewModel.getProfile(chat.personsEmails[0])
