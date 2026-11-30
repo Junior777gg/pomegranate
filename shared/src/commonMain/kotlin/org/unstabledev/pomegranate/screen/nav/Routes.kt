@@ -12,7 +12,7 @@ sealed class Routes {
     @Serializable
     data class Chat(val chatId : Long): Routes()
     @Serializable
-    data class Profile(val chatId : Long?, val email: String?): Routes()
+    data class Profile(val chatId : Long, val email: String?): Routes()
     @Serializable
     class Contacts: Routes()
     @Serializable

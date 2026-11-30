@@ -31,7 +31,15 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
     private val chatDao = Repository.chatDao
     private val personDao = Repository.personsDao
     private val isOnline = MutableStateFlow(false)
-    private val chatDC = MutableStateFlow<ChatDC?>(null)
+    private val chatDC = MutableStateFlow(
+        ChatDC(
+            chatName = "loading",
+            chatCreator = "loading",
+            chatType = ChatDC.Companion.ChatTypes.SELFCHAT,
+            personsEmails = mutableListOf(""),
+            pinnedMessages = mutableListOf()
+        )
+    )
 
     init {
         viewModelScope.launch(Dispatchers.IO) {

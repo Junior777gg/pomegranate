@@ -87,6 +87,7 @@ import org.unstabledev.pomegranate.components.ProfileImage
 import org.unstabledev.pomegranate.components.chat.ContactRow
 import org.unstabledev.pomegranate.database.ChatDC
 import org.unstabledev.pomegranate.database.MessageDC
+import org.unstabledev.pomegranate.database.PersonDC
 import org.unstabledev.pomegranate.database.deserialize
 import org.unstabledev.pomegranate.platform.isMobile
 import org.unstabledev.pomegranate.platform.kmpReadBytes
@@ -116,33 +117,26 @@ sealed class ProfileState {
 }
 
 @Composable
-fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: String?) {
+fun MyProfileScreen(navController: NavHostController) {
+
+}
+
+@Composable
+fun ProfileScreen(navController: NavHostController, chatKey: Long, email: String?) {
     val viewModel = viewModel { ProfileScreenController(chatKey) }
     val snackBarHostState = remember { SnackbarHostState() }
     var profileState by remember { mutableStateOf<ProfileState>(ProfileState.Loading) }
     val scope = rememberCoroutineScope()
-    val chat = viewModel.getChat().collectAsState().value!!
 
-    val onImagePreviewClick: (MessageDC)->Unit = remember {
+    val onImagePreviewClick: (MessageDC) -> Unit = remember {
         { msg -> navController.navigate(Routes.ImagePreview(msg.key)) }
     }
-    val onChatDelete: ()->Unit = remember {
-        {
-            if(chatKey!=null) {
-                scope.launch {
-                    AppSettings.removePinnedChat(chat.key)
-                    Repository.messagesDao.deleteAll(chat.chatName, chat.chatCreator, chat.chatType)
-                    Repository.chatDao.delete(chat)
-                }
-            }
-        }
-    }
-    val onContactClick: (String)->Unit = remember {
+    val onContactClick: (String) -> Unit = remember {
         { email ->
             navController.navigate(Routes.Profile(chatKey, email))
         }
     }
-    val onMutualChatClick: (ChatDC)->Unit = remember {
+    val onMutualChatClick: (ChatDC) -> Unit = remember {
         { chat ->
             navController.navigate(Routes.Chat(chat.key))
         }
@@ -186,16 +180,23 @@ fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: Strin
                         contentAlignment = Alignment.Center
                     ) { CircularProgressIndicator() }
                 }
-                /*is ProfileState.Success -> {
-                    ProfileContent(viewModel, email, snackBarHostState, scope,
-                        onImagePreviewClick, onChatDelete, onContactClick,
-                        onMutualChatClick)
+
+                is ProfileState.Success -> {
+                    ProfileContent(
+                        viewModel, email, snackBarHostState, scope,
+                        onImagePreviewClick, onContactClick,
+                        onMutualChatClick
+                    )
                 }
+
                 is ProfileState.NotFound -> {
-                    ProfileContent(viewModel, email, snackBarHostState, scope,
-                        onImagePreviewClick, onChatDelete, onContactClick,
-                        onMutualChatClick)
-                }*/
+                    ProfileContent(
+                        viewModel, email, snackBarHostState, scope,
+                        onImagePreviewClick, onContactClick,
+                        onMutualChatClick
+                    )
+                }
+
                 is ProfileState.Error -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -207,20 +208,25 @@ fun ProfileScreen(navController: NavHostController, chatKey: Long?, email: Strin
                         )
                     }
                 }
-                else -> {}
             }
         }
     }
 }
 
-/*@Composable
-private fun ProfileContent(viewModel: ProfileScreenController, email: String?, snackBarHostState: SnackbarHostState,
-                           scope: CoroutineScope, setImagePreview: (MessageDC)->Unit,
-                           onChatDelete: ()->Unit, onProfileClick: (String)->Unit,
-                           onMutualChatClick: (ChatDC)->Unit) {
-    val chat = viewModel.getChat().collectAsState().value!!
+@Composable
+private fun ProfileContent(
+    viewModel: ProfileScreenController, email: String?, snackBarHostState: SnackbarHostState,
+    scope: CoroutineScope, setImagePreview: (MessageDC) -> Unit,
+    onProfileClick: (String) -> Unit,
+    onMutualChatClick: (ChatDC) -> Unit
+) {
+    val chat = viewModel.getChat().collectAsState().value
     val profilePage = remember { mutableStateOf(ProfilePage.ABOUT) }
-
+    val person = if (email != null) {
+        viewModel.getPerson(email).collectAsState(PersonDC(email)).value
+    } else {
+        null
+    }
     val profile = person?.profile?.deserialize()
     val showGroupAddPrompt = remember { mutableStateOf(false) }
     val redrawIndex = remember { mutableStateOf(false) }
@@ -242,7 +248,7 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
                     Spacer(Modifier.height(12.dp))
 
                     Text(
-                        text = email ?: chat?.chatName ?: "null",
+                        text = profile?.displayName ?: email ?: "",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground
@@ -259,557 +265,647 @@ private fun ProfileContent(viewModel: ProfileScreenController, email: String?, s
             }
 
             item {
-                if (chat != null && chat != null)
-                    ContentSwitcher(chat!!, email, profilePage)
+                ContentSwitcher(viewModel, email, profilePage)
             }
 
-            item {
-                when (profilePage.value) {
-                    ProfilePage.ABOUT -> {
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        ) {
-                            Column(Modifier.padding(vertical = 4.dp)) {
-                                if (profile?.description?.isNotBlank() ?: false) {
-                                    InfoRow(label = "О себе", value = profile.description)
-                                    Divider()
-                                }
-                                if (profile?.location?.isNotBlank() ?: false) {
-                                    InfoRow(label = "Локация", value = profile.location)
-                                    Divider()
-                                }
-                                if (profile?.profileUrl?.isNotBlank() ?: false) {
-                                    InfoRow(
-                                        label = "Ссылка",
-                                        value = profile.profileUrl,
-                                        valueColor = MaterialTheme.colorScheme.primary,
-                                        snackBarHostState = snackBarHostState,
-                                        canBeCopied = true,
-                                    )
-                                    Divider()
-                                }
-                                if (chat?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
-                                    InfoRow(label = "Описание", value = "Тут будет описание группы")
-                                }
-                                if (email != null) {
-                                    InfoRow(
-                                        label = "Email",
-                                        value = email,
-                                        canBeCopied = true,
-                                        snackBarHostState = snackBarHostState,
-                                        valueColor = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                        if (chat?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
+                item {
+                    when (profilePage.value) {
+                        ProfilePage.ABOUT -> {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 5.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
                             ) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text("Участники", fontWeight = FontWeight.SemiBold)
-                                    Column {
-                                        for (contact in chat!!.personsEmails) {
-                                            val menuExpanded = remember { mutableStateOf(false) }
-                                            Row(
-                                                Modifier.altClickable({ onProfileClick(contact) },
-                                                    { menuExpanded.value = true }),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                ContactRow(
-                                                    contact,
-                                                    modifier = Modifier.weight(2.0f),
-                                                    useEmoji = settings.emojiPfp
-                                                )
-                                                if (contact == chat!!.chatCreator) {
-                                                    Spacer(Modifier.width(3.dp))
-                                                    Icon(
-                                                        painter = painterResource(Res.drawable.owner),
-                                                        contentDescription = "Владелец",
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(20.dp)
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    if (profile?.description?.isNotBlank() ?: false) {
+                                        InfoRow(label = "О себе", value = profile.description)
+                                        Divider()
+                                    }
+                                    if (profile?.location?.isNotBlank() ?: false) {
+                                        InfoRow(label = "Локация", value = profile.location)
+                                        Divider()
+                                    }
+                                    if (profile?.profileUrl?.isNotBlank() ?: false) {
+                                        InfoRow(
+                                            label = "Ссылка",
+                                            value = profile.profileUrl,
+                                            valueColor = MaterialTheme.colorScheme.primary,
+                                            snackBarHostState = snackBarHostState,
+                                            canBeCopied = true,
+                                        )
+                                        Divider()
+                                    }
+                                    if (chat?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
+                                        InfoRow(label = "Описание", value = "Тут будет описание группы")
+                                    }
+                                    if (email != null) {
+                                        InfoRow(
+                                            label = "Email",
+                                            value = email,
+                                            canBeCopied = true,
+                                            snackBarHostState = snackBarHostState,
+                                            valueColor = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                            if (chat?.chatType == ChatDC.Companion.ChatTypes.GROUP && email == null) {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 5.dp)
+                                ) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("Участники", fontWeight = FontWeight.SemiBold)
+                                        Column {
+                                            for (contact in chat!!.personsEmails) {
+                                                val menuExpanded = remember { mutableStateOf(false) }
+                                                Row(
+                                                    Modifier.altClickable(
+                                                        { onProfileClick(contact) },
+                                                        { menuExpanded.value = true }),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    ContactRow(
+                                                        contact,
+                                                        modifier = Modifier.weight(2.0f),
+                                                        useEmoji = settings.emojiPfp
                                                     )
-                                                }
-                                                if (menuExpanded.value) {
-                                                    DropdownMenu(
-                                                        expanded = menuExpanded.value,
-                                                        onDismissRequest = { menuExpanded.value = false },
-                                                        modifier = Modifier.width(230.dp).background(MaterialTheme.colorScheme.surface)
-                                                    ) {
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    "Профиль",
-                                                                    color = MaterialTheme.colorScheme.onBackground
-                                                                )
-                                                            },
-                                                            leadingIcon = {
-                                                                Icon(
-                                                                    imageVector = Icons.Default.Person,
-                                                                    contentDescription = null
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                onProfileClick(contact)
-                                                                menuExpanded.value = false
-                                                            }
+                                                    if (contact == chat!!.chatCreator) {
+                                                        Spacer(Modifier.width(3.dp))
+                                                        Icon(
+                                                            painter = painterResource(Res.drawable.owner),
+                                                            contentDescription = "Владелец",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(20.dp)
                                                         )
-                                                        if (contact!=Repository.myEmail) {
+                                                    }
+                                                    if (menuExpanded.value) {
+                                                        DropdownMenu(
+                                                            expanded = menuExpanded.value,
+                                                            onDismissRequest = { menuExpanded.value = false },
+                                                            modifier = Modifier.width(230.dp)
+                                                                .background(MaterialTheme.colorScheme.surface)
+                                                        ) {
                                                             DropdownMenuItem(
                                                                 text = {
                                                                     Text(
-                                                                        "Выгнать",
-                                                                        color = MaterialTheme.colorScheme.error
+                                                                        "Профиль",
+                                                                        color = MaterialTheme.colorScheme.onBackground
                                                                     )
                                                                 },
                                                                 leadingIcon = {
                                                                     Icon(
-                                                                        imageVector = Icons.Default.ExitToApp,
-                                                                        tint = MaterialTheme.colorScheme.error,
+                                                                        imageVector = Icons.Default.Person,
                                                                         contentDescription = null
                                                                     )
                                                                 },
                                                                 onClick = {
-                                                                    scope.launch {
-                                                                        val emails =
-                                                                            chat!!.personsEmails.toMutableList()
-                                                                        emails.remove(contact)
-                                                                        ctx_chatDC =
-                                                                            Repository.chatDao.upsertAndGet(
-                                                                                ctx_chatDC!!.copy(
-                                                                                    personsEmails = emails
-                                                                                )
-                                                                            ).first()
-                                                                        ctx_chatKey =
-                                                                            ctx_chatDC!!.key
-                                                                        redrawIndex.value =
-                                                                            !redrawIndex.value
-                                                                        //TODO: Networking & syncing.
-                                                                    }
+                                                                    onProfileClick(contact)
                                                                     menuExpanded.value = false
                                                                 }
                                                             )
+                                                            if (contact != Repository.myEmail) {
+                                                                DropdownMenuItem(
+                                                                    text = {
+                                                                        Text(
+                                                                            "Выгнать",
+                                                                            color = MaterialTheme.colorScheme.error
+                                                                        )
+                                                                    },
+                                                                    leadingIcon = {
+                                                                        Icon(
+                                                                            imageVector = Icons.Default.ExitToApp,
+                                                                            tint = MaterialTheme.colorScheme.error,
+                                                                            contentDescription = null
+                                                                        )
+                                                                    },
+                                                                    onClick = {
+                                                                    }
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
                                             }
+                                            Row(Modifier.clickable {
+                                                showGroupAddPrompt.value = true
+                                            }) {
+                                                Text(
+                                                    "+ Добавить участников",
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
-                                        Row(Modifier.clickable {
-                                            showGroupAddPrompt.value = true
-                                        }) {
-                                            Text("+ Добавить участников",
-                                                color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            if (chat.chatType == ChatDC.Companion.ChatTypes.GROUP) {
+                                Spacer(Modifier.height(9.dp))
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 5.dp)
+                                ) {
+                                    Column {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(
+                                                top = 16.dp, bottom = 0.dp, start = 16.dp, end = 16.dp
+                                            ).clickable {},
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Settings,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onBackground
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("Настройки чата")
+                                        }
+                                        Spacer(Modifier.width(5.dp))
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(all = 16.dp)
+                                                .clickable { viewModel.deleteChat() },
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = if (email == null) Icons.Default.ExitToApp else Icons.Default.Delete,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                if (email == null) "Покинуть чат" else "Удалить чат",
+                                                color = MaterialTheme.colorScheme.error
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                        if (ctx_chatDC?.chatType == ChatDC.Companion.ChatTypes.GROUP || ctx_chatKey != null) {
-                            Spacer(Modifier.height(9.dp))
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 5.dp)
-                            ) {
-                                Column {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(
-                                            top = 16.dp, bottom = 0.dp, start = 16.dp, end = 16.dp
-                                        ).clickable {},
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Settings,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onBackground
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text("Настройки чата")
-                                    }
-                                    Spacer(Modifier.width(5.dp))
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(all = 16.dp)
-                                            .clickable { onChatDelete() },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = if (email == null) Icons.Default.ExitToApp else Icons.Default.Delete,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            if (email == null) "Покинуть чат" else "Удалить чат",
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
+
+                        ProfilePage.MEDIA -> {
+                            if (chat != null)
+                                MediaList(
+                                    viewModel, email,
+                                    snackBarHostState, scope, setImagePreview
+                                )
                         }
-                    }
 
-                    ProfilePage.MEDIA -> {
-                        if (ctx_chatDC != null)
-                            MediaList(ctx_chatDC!!, email,
-                                snackBarHostState, scope, setImagePreview)
-                    }
+                        ProfilePage.AUDIO -> {
+                            if (chat != null)
+                                AudioList(
+                                    viewModel, email,
+                                    snackBarHostState, scope
+                                )
+                        }
 
-                    ProfilePage.AUDIO -> {
-                        if (ctx_chatDC != null)
-                            AudioList(ctx_chatDC!!, email,
-                                snackBarHostState, scope)
-                    }
+                        ProfilePage.FILES -> {
+                            if (chat != null)
+                                FilesList(
+                                    viewModel, email,
+                                    snackBarHostState, scope
+                                )
+                        }
 
-                    ProfilePage.FILES -> {
-                        if (ctx_chatDC != null)
-                            FilesList(ctx_chatDC!!, email,
-                                snackBarHostState, scope)
-                    }
-
-                    ProfilePage.MUTUAL_CHATS -> {
-                        MutualChatsList(email, onMutualChatClick)
+                        ProfilePage.MUTUAL_CHATS -> {
+                            MutualChatsList(email, onMutualChatClick)
+                        }
                     }
                 }
             }
-        }
-        if (showGroupAddPrompt.value) {
-            val addUserState = rememberTextFieldState("")
-            AlertDialog(
-                onDismissRequest = { showGroupAddPrompt.value = false },
-                title = {
-                    Text(
-                        "Добавить человека",
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                },
-                text = {
-                    LabeledTextField(addUserState, "Email")
-                },
-                confirmButton = {
-                    val em = addUserState.text.toString()
-                    Text(
-                        "Добавить",
-                        Modifier.clickable(em.isNotBlank()*//*&&Util.isValidEmail(em)*//*) {
-                            if (ctx_chatDC != null) {
-                                scope.launch {
-                                    val emails = ctx_chatDC!!.personsEmails.toMutableList()
-                                    emails.add(em)
-                                    ctx_chatDC = Repository.chatDao.upsertAndGet(
-                                        ctx_chatDC!!.copy(personsEmails = emails)
-                                    ).first()
-                                    ctx_chatKey = ctx_chatDC!!.key
-                                    redrawIndex.value=!redrawIndex.value
-                                    viewModel.invite(em)
-                                    //TODO: Networking & syncing.
+            if (showGroupAddPrompt.value) {
+                val addUserState = rememberTextFieldState("")
+                AlertDialog(
+                    onDismissRequest = { showGroupAddPrompt.value = false },
+                    title = {
+                        Text(
+                            "Добавить человека",
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    },
+                    text = {
+                        LabeledTextField(addUserState, "Email")
+                    },
+                    confirmButton = {
+                        val em = addUserState.text.toString()
+                        Text(
+                            "Добавить",
+                            Modifier.clickable(em.isNotBlank()) {
+                                if (chat != null) {
+                                    scope.launch {
+                                        val emails = chat!!.personsEmails.toMutableList()
+                                        emails.add(em)
+                                        redrawIndex.value = !redrawIndex.value
+                                        viewModel.invite(em)
+                                        //TODO: Networking & syncing.
+                                    }
                                 }
-                            }
+                                showGroupAddPrompt.value = false
+                            })
+                    },
+                    dismissButton = {
+                        Text("Отмена", Modifier.clickable {
                             showGroupAddPrompt.value = false
                         })
-                },
-                dismissButton = {
-                    Text("Отмена", Modifier.clickable {
-                        showGroupAddPrompt.value = false
-                    })
+                    }
+                )
+            }
+        }
+    }
+
+    private object ProfilePage {
+        const val ABOUT = 0
+        const val MEDIA = 1
+        const val AUDIO = 2
+        const val FILES = 3
+        const val MUTUAL_CHATS = 4
+    }
+
+    @Composable
+    private fun ContentSwitcher(viewModel: ProfileScreenController, email: String?, profilePage: MutableState<Int>) {
+        val chat = viewModel.getChat().collectAsState().value
+        val countMedia = (
+                if (email == null) Repository.messagesDao.countOfType(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.IMAGE
+                )
+                else Repository.messagesDao.countOfTypeFrom(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.IMAGE,
+                    email
+                )
+                ).collectAsStateWithLifecycle(0)
+        val countAudio = (
+                if (email == null) Repository.messagesDao.countOfType(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.AUDIO
+                )
+                else Repository.messagesDao.countOfTypeFrom(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.AUDIO,
+                    email
+                )
+                ).collectAsStateWithLifecycle(0)
+        val countFiles = (
+                if (email == null) Repository.messagesDao.countOfType(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.FILE
+                )
+                else Repository.messagesDao.countOfTypeFrom(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.FILE,
+                    email
+                )
+                ).collectAsStateWithLifecycle(0)
+        val countMutualChats =
+            if (email != null) Repository.chatDao.countChatsWith(email).collectAsStateWithLifecycle(0)
+            else mutableStateOf(0)
+        if (countMedia.value == 0 && countAudio.value == 0 && countFiles.value == 0 && countMutualChats.value == 0) return
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Row(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 3.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                ChatSwitcherButton(Modifier.clickable { profilePage.value = 0 }, "Описание")
+                if (countMedia.value != 0) {
+                    Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
+                    ChatSwitcherButton(Modifier.clickable { profilePage.value = 1 }, "Медиа ${countMedia.value}")
                 }
-            )
-        }
-    }
-}*/
-
-private object ProfilePage {
-    const val ABOUT=0
-    const val MEDIA=1
-    const val AUDIO=2
-    const val FILES=3
-    const val MUTUAL_CHATS=4
-}
-
-@Composable
-private fun ContentSwitcher(chat: ChatDC, email: String?, profilePage: MutableState<Int>) {
-    val countMedia = (
-        if(email==null) Repository.messagesDao.countOfType(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.IMAGE)
-        else Repository.messagesDao.countOfTypeFrom(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.IMAGE, email)
-    ).collectAsStateWithLifecycle(0)
-    val countAudio = (
-        if(email==null) Repository.messagesDao.countOfType(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.AUDIO)
-        else Repository.messagesDao.countOfTypeFrom(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.AUDIO, email)
-    ).collectAsStateWithLifecycle(0)
-    val countFiles = (
-        if(email==null) Repository.messagesDao.countOfType(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.FILE)
-        else Repository.messagesDao.countOfTypeFrom(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.FILE, email)
-    ).collectAsStateWithLifecycle(0)
-    val countMutualChats =
-        if(email!=null) Repository.chatDao.countChatsWith(email).collectAsStateWithLifecycle(0)
-        else mutableStateOf(0)
-    if (countMedia.value==0 && countAudio.value==0 && countFiles.value==0 && countMutualChats.value==0) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center) {
-        Row(Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.background).padding(horizontal = 3.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly) {
-            ChatSwitcherButton(Modifier.clickable {profilePage.value=0}, "Описание")
-            if(countMedia.value!=0) {
-                Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
-                ChatSwitcherButton(Modifier.clickable {profilePage.value=1}, "Медиа ${countMedia.value}")
-            }
-            if(countAudio.value!=0) {
-                Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
-                ChatSwitcherButton(Modifier.clickable {profilePage.value=2}, "Аудио ${countAudio.value}")
-            }
-            if(countFiles.value!=0) {
-                Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
-                ChatSwitcherButton(Modifier.clickable {profilePage.value=3}, "Файлы ${countFiles.value}")
-            }
-            if(countMutualChats.value!=0) {
-                Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
-                ChatSwitcherButton(Modifier.clickable {profilePage.value=4}, "Общие чаты ${countMutualChats.value}")
+                if (countAudio.value != 0) {
+                    Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
+                    ChatSwitcherButton(Modifier.clickable { profilePage.value = 2 }, "Аудио ${countAudio.value}")
+                }
+                if (countFiles.value != 0) {
+                    Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
+                    ChatSwitcherButton(Modifier.clickable { profilePage.value = 3 }, "Файлы ${countFiles.value}")
+                }
+                if (countMutualChats.value != 0) {
+                    Spacer(modifier = Modifier.width(4.dp).background(MaterialTheme.colorScheme.surface))
+                    ChatSwitcherButton(
+                        Modifier.clickable { profilePage.value = 4 },
+                        "Общие чаты ${countMutualChats.value}"
+                    )
+                }
             }
         }
     }
-}
 
-@Composable
-private fun MutualChatsList(email: String?, onMutualChatClick: (ChatDC)->Unit) {
-    if (email==null) {
-        Text("Вот и как ты это сделал?")
-        return
-    }
-    val mutualChats = Repository.chatDao.getAllChatsWith(email).collectAsStateWithLifecycle(listOf())
-    val settings = collectAppSettings()
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-        modifier = Modifier.fillMaxWidth().padding(horizontal =  16.dp, vertical = 5.dp)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Column {
-                for (chat in mutualChats.value) {
-                    Row(Modifier.clickable { onMutualChatClick(chat) }, verticalAlignment = Alignment.CenterVertically) {
-                        ContactRow(chat.chatName, false, "", "", tripleRow = false, isPinned = false,
-                            modifier = Modifier.fillMaxWidth().height(64.dp)
+    @Composable
+    private fun MutualChatsList(email: String?, onMutualChatClick: (ChatDC) -> Unit) {
+        if (email == null) {
+            Text("Вот и как ты это сделал?")
+            return
+        }
+        val mutualChats = Repository.chatDao.getAllChatsWith(email).collectAsStateWithLifecycle(listOf())
+        val settings = collectAppSettings()
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Column {
+                    for (chat in mutualChats.value) {
+                        Row(
+                            Modifier.clickable { onMutualChatClick(chat) },
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            GeneratedProfileImage(chat.chatName, useEmoji = settings.emojiPfp)
+                            ContactRow(
+                                chat.chatName, false, "", "", tripleRow = false, isPinned = false,
+                                modifier = Modifier.fillMaxWidth().height(64.dp)
+                            ) {
+                                GeneratedProfileImage(chat.chatName, useEmoji = settings.emojiPfp)
+                            }
                         }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun FilesList(chat: ChatDC, email: String?, snackBarHostState: SnackbarHostState, scope: CoroutineScope) {
-    val msgs = (
-            if(email==null) Repository.messagesDao.getByType(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.FILE)
-            else Repository.messagesDao.getByTypeFrom(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.FILE, email)
-    ).collectAsStateWithLifecycle(initialValue = emptyList())
+    @Composable
+    private fun FilesList(
+        viewModel: ProfileScreenController,
+        email: String?,
+        snackBarHostState: SnackbarHostState,
+        scope: CoroutineScope
+    ) {
+        val chat = viewModel.getChat().collectAsState().value
+        val msgs = (
+                if (email == null) Repository.messagesDao.getByType(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.FILE
+                )
+                else Repository.messagesDao.getByTypeFrom(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.FILE,
+                    email
+                )
+                ).collectAsStateWithLifecycle(initialValue = emptyList())
 
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        for (message in msgs.value) {
-            val path = message.data.decodeToString()
-            val fileName = path.substringAfterLast('/').substringAfterLast('\\')
-            val fileSize = remember(message.key) {
-                try {
-                    val file = KMPFile(path)
-                    Util.formatBinarySize(file.length())
-                } catch (_: Exception) {
-                    "- MB"
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            for (message in msgs.value) {
+                val path = message.data.decodeToString()
+                val fileName = path.substringAfterLast('/').substringAfterLast('\\')
+                val fileSize = remember(message.key) {
+                    try {
+                        val file = KMPFile(path)
+                        Util.formatBinarySize(file.length())
+                    } catch (_: Exception) {
+                        "- MB"
+                    }
                 }
-            }
 
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(8.dp)
-                    .clickable {
-                        scope.launch {
-                            FileSaver.save(path)
-                            snackBarHostState.showSnackbar("Файл сохранён")
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
+                Row(
                     Modifier
-                        .size(50.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(8.dp)
+                        .clickable {
+                            scope.launch {
+                                FileSaver.save(path)
+                                snackBarHostState.showSnackbar("Файл сохранён")
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        modifier = Modifier.size(30.dp),
-                        imageVector = Icons.Default.FilePresent,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.background
-                    )
+                    Column(
+                        Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(30.dp),
+                            imageVector = Icons.Default.FilePresent,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.background
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(verticalArrangement = Arrangement.Center) {
+                        Text(fileName, color = MaterialTheme.colorScheme.onBackground)
+                        Text(fileSize, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                Column(verticalArrangement = Arrangement.Center) {
-                    Text(fileName, color = MaterialTheme.colorScheme.onBackground)
-                    Text(fileSize, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
-                }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
-}
 
-@Composable
-private fun MediaList(
-    chat: ChatDC, email: String?,
-    snackBarHostState: SnackbarHostState,
-    scope: CoroutineScope,
-    setImagePreview: (MessageDC) -> Unit
-) {
-    val msgs = (
-            if(email==null) Repository.messagesDao.getByType(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.IMAGE)
-            else Repository.messagesDao.getByTypeFrom(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.IMAGE, email)
-    ).collectAsStateWithLifecycle(initialValue = emptyList())
-
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    @Composable
+    private fun MediaList(
+        viewModel: ProfileScreenController, email: String?,
+        snackBarHostState: SnackbarHostState,
+        scope: CoroutineScope,
+        setImagePreview: (MessageDC) -> Unit
     ) {
-        for (row in msgs.value.chunked(3)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (message in row) {
-                    MediaGridItem(
-                        message = message,
-                        modifier = Modifier.weight(1f),
-                        setImagePreview = setImagePreview
-                    )
-                }
-                if (row.size < 3) {
-                    repeat(3 - row.size) {
-                        Spacer(Modifier.weight(1f))
+        val chat = viewModel.getChat().collectAsState().value
+        val msgs = (
+                if (email == null) Repository.messagesDao.getByType(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.IMAGE
+                )
+                else Repository.messagesDao.getByTypeFrom(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.IMAGE,
+                    email
+                )
+                ).collectAsStateWithLifecycle(initialValue = emptyList())
+
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (row in msgs.value.chunked(3)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (message in row) {
+                        MediaGridItem(
+                            message = message,
+                            modifier = Modifier.weight(1f),
+                            setImagePreview = setImagePreview
+                        )
+                    }
+                    if (row.size < 3) {
+                        repeat(3 - row.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun MediaGridItem(message: MessageDC, modifier: Modifier = Modifier, setImagePreview: (MessageDC) -> Unit) {
-    var bitmap by remember(message.key) {
-        mutableStateOf<ImageBitmap?>(null)
-    }
+    @Composable
+    private fun MediaGridItem(message: MessageDC, modifier: Modifier = Modifier, setImagePreview: (MessageDC) -> Unit) {
+        var bitmap by remember(message.key) {
+            mutableStateOf<ImageBitmap?>(null)
+        }
 
-    LaunchedEffect(message.key) {
-        bitmap = withContext(Dispatchers.Default) {
-            try {
-                KMPFile(message.data.decodeToString()).kmpReadBytes().decodeToImageBitmap()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                null
+        LaunchedEffect(message.key) {
+            bitmap = withContext(Dispatchers.Default) {
+                try {
+                    KMPFile(message.data.decodeToString()).kmpReadBytes().decodeToImageBitmap()
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                }
+            }
+        }
+
+        Box(
+            modifier
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.background)
+                .clickable { setImagePreview(message) }
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap!!,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Gray.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
 
-    Box(
-        modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.background)
-            .clickable { setImagePreview(message) }
+    @Composable
+    private fun AudioList(
+        viewModel: ProfileScreenController,
+        email: String?,
+        snackBarHostState: SnackbarHostState,
+        scope: CoroutineScope
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap!!,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Gray.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+        val chat = viewModel.getChat().collectAsState().value
+        val msgs = (
+                if (email == null) Repository.messagesDao.getByType(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.AUDIO
                 )
+                else Repository.messagesDao.getByTypeFrom(
+                    chat.chatName,
+                    chat.chatCreator,
+                    chat.chatType,
+                    MessageDC.AUDIO,
+                    email
+                )
+                ).collectAsStateWithLifecycle(initialValue = emptyList())
+
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            for (message in msgs.value) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AudioPlayerWidget(
+                        message.data.decodeToString(),
+                        Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
-}
 
-@Composable
-private fun AudioList(chat: ChatDC, email: String?, snackBarHostState: SnackbarHostState, scope: CoroutineScope) {
-    val msgs = (
-            if(email==null) Repository.messagesDao.getByType(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.AUDIO)
-            else Repository.messagesDao.getByTypeFrom(chat.chatName, chat.chatCreator, chat.chatType, MessageDC.AUDIO, email)
-    ).collectAsStateWithLifecycle(initialValue = emptyList())
+    @Composable
+    private fun ChatSwitcherButton(modifier: Modifier, text: String) {
+        Box(modifier.padding(4.dp)) {
+            Text(text, color = MaterialTheme.colorScheme.onBackground)
+        }
+    }
 
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        for (message in msgs.value) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AudioPlayerWidget(
-                    message.data.decodeToString(),
-                    Modifier.fillMaxWidth()
-                )
+    @Composable
+    private fun InfoRow(
+        label: String,
+        value: String,
+        snackBarHostState: SnackbarHostState? = null,
+        valueColor: Color = MaterialTheme.colorScheme.onBackground,
+        canBeCopied: Boolean = false
+    ) {
+        if (value.isBlank()) return
+        var showSnackBar by remember { mutableStateOf(false) }
+        val baseMod = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth()
+
+        if (showSnackBar) {
+            LaunchedEffect(Unit) {
+                snackBarHostState?.showSnackbar("Скопировано")
+                showSnackBar = false
             }
-            Spacer(Modifier.height(8.dp))
         }
-    }
-}
 
-@Composable
-private fun ChatSwitcherButton(modifier: Modifier, text: String) {
-    Box(modifier.padding(4.dp)) {
-        Text(text, color = MaterialTheme.colorScheme.onBackground)
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String, snackBarHostState: SnackbarHostState? = null, valueColor: Color = MaterialTheme.colorScheme.onBackground, canBeCopied: Boolean = false) {
-    if(value.isBlank()) return
-    var showSnackBar by remember { mutableStateOf(false) }
-    val baseMod = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth()
-
-    if (showSnackBar) {
-        LaunchedEffect(Unit) {
-            snackBarHostState?.showSnackbar("Скопировано")
-            showSnackBar = false
+        Column(
+            if (!canBeCopied) baseMod else baseMod.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                Clipboard().copyText(value)
+                showSnackBar = true
+            }) {
+            Text(text = value, color = valueColor, fontSize = 16.sp)
+            Text(text = label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
         }
     }
 
-    Column(if(!canBeCopied) baseMod else baseMod.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-        Clipboard().copyText(value)
-        showSnackBar = true
-    }) {
-        Text(text = value, color = valueColor, fontSize = 16.sp)
-        Text(text = label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+    @Composable
+    private fun Divider() {
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.padding(start = 16.dp)
+        )
     }
-}
-
-@Composable
-private fun Divider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.padding(start = 16.dp)
-    )
-}

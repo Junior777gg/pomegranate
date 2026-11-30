@@ -5,13 +5,17 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import org.unstabledev.pomegranate.Repository
 import org.unstabledev.pomegranate.database.ChatDC
+import org.unstabledev.pomegranate.database.PersonDC
 import org.unstabledev.pomegranate.platform.PlatformEvents
+import org.unstabledev.pomegranate.screen.Profile
 
 class HomeScreenController : ViewModel() {
     val chatDao = Repository.chatDao
@@ -37,6 +41,10 @@ class HomeScreenController : ViewModel() {
                 chatDao.getAll().collect { _chats.value = it }
             }
         }
+    }
+
+    fun getMyPerson(): Flow<PersonDC?> {
+        return personDao.tryGetByEmail(Repository.myEmail)
     }
 
     suspend fun getChats(searchQuery: String = ""): List<ChatDC> {

@@ -105,6 +105,7 @@ import org.unstabledev.pomegranate.platform.isMobile
 import org.unstabledev.pomegranate.platform.kmpReadBytes
 import org.unstabledev.pomegranate.platform.openUrlInBrowser
 import org.unstabledev.pomegranate.platform.sendHaptic
+import org.unstabledev.pomegranate.screen.Profile
 import pomegranate.shared.generated.resources.Res
 import pomegranate.shared.generated.resources.pin
 import pomegranate.shared.generated.resources.unpin
