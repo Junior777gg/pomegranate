@@ -496,15 +496,7 @@ private fun ProfileContent(
                         Text(
                             "Добавить",
                             Modifier.clickable(em.isNotBlank()) {
-                                if (chat != null) {
-                                    scope.launch {
-                                        val emails = chat!!.personsEmails.toMutableList()
-                                        emails.add(em)
-                                        redrawIndex.value = !redrawIndex.value
-                                        viewModel.invite(em)
-                                        //TODO: Networking & syncing.
-                                    }
-                                }
+                                viewModel.invite(em)
                                 showGroupAddPrompt.value = false
                             })
                     },

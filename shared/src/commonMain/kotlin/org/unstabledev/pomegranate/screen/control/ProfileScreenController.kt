@@ -59,7 +59,7 @@ class ProfileScreenController(val chatKey: Long) : ViewModel() {
 
     fun invite(email: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val curChat = chat.value!!
+            val curChat = chat.value
             if (curChat.personsEmails.contains(email)) return@launch
             val currentChat = curChat.apply {
                 personsEmails.add(email)

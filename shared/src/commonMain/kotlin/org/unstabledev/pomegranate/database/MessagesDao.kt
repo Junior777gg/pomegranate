@@ -34,6 +34,10 @@ interface MessagesDao {
             "WHERE chatCreator = :creator AND chatType = :chatType ORDER BY `time` DESC LIMIT :limit")
     fun getPaged(creator: String, chatType: String, limit: Int): Flow<List<MessageDC>>
 
+    @Query("SELECT * FROM messages " +
+            "WHERE chatCreator = :creator AND chatType = :chatType AND chatName = :name ORDER BY `time` DESC LIMIT :limit")
+    fun getPagedWithName(name: String , creator: String, chatType: String, limit: Int): Flow<List<MessageDC>>
+
     @Query("SELECT COUNT(*) FROM messages " +
             "WHERE chatName = :chatName AND chatCreator = :chatCreator AND chatType = :chatType " +
             "AND type = :messageType")

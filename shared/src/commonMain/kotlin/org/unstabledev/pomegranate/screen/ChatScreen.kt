@@ -77,7 +77,7 @@ fun ChatScreen(
     val viewModel = viewModel(key = chatKey.toString()) {
         ChatScreenController(chatKey, onChatDelete)
     }
-    val chat = viewModel.getChat().collectAsState().value!!
+    val chat = viewModel.getChat().collectAsState().value
     val scope = rememberCoroutineScope()
     val snackBarHostState = remember { SnackbarHostState() }
 

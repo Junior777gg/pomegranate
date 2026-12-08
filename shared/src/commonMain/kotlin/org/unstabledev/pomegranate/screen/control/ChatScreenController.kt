@@ -59,7 +59,16 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
     @OptIn(ExperimentalCoroutinesApi::class)
     val messages: StateFlow<List<MessageDC>> = _pageSize
         .flatMapLatest { limit ->
-            messagesDao.getPaged(getChat().value!!.chatCreator, getChat().value!!.chatType, limit)
+            if (chatDC.value.chatType == ChatDC.Companion.ChatTypes.CHAT) {
+                messagesDao.getPaged(getChat().value.chatCreator, getChat().value.chatType, limit)
+            } else {
+                messagesDao.getPagedWithName(
+                    getChat().value.chatName,
+                    getChat().value.chatCreator,
+                    getChat().value.chatType,
+                    limit
+                )
+            }
         }
         .stateIn(
             scope = viewModelScope,
@@ -74,7 +83,7 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
     fun send(message: String? = null, files: List<KMPFile>, type: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val messagesList = mutableListOf<MessageDC>()
-            val currentChat = getChat().value!!
+            val currentChat = getChat().value
 
             val totalItems = (if (message != null) 1 else 0) + files.size
             val bulkGroupId = if (totalItems > 1) Clock.System.now().toEpochMilliseconds() else 0L
@@ -94,7 +103,6 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
                     Repository.createMessage(
                         currentChat,
                         type = MessageDC.INVITE,
-                        supData = Json.encodeToString(currentChat.personsEmails).encodeToByteArray(),
                         bulkId = bulkGroupId
                     )
                 messagesDao.insert(messageDC)
@@ -147,7 +155,7 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
 
     fun deleteChat() {
         viewModelScope.launch(Dispatchers.Default) {
-            val currentChat = getChat().value!!
+            val currentChat = getChat().value
             chatDao.delete(currentChat)
             messagesDao.deleteAll(currentChat.chatName, currentChat.chatCreator, currentChat.chatType)
             onChatDelete()
@@ -155,14 +163,14 @@ class ChatScreenController(val chatKey: Long, val onChatDelete: () -> Unit) : Vi
     }
 
     fun deleteMessages() {
-        val currentChat = getChat().value!!
+        val currentChat = getChat().value
         viewModelScope.launch(Dispatchers.Default) {
             messagesDao.deleteAll(currentChat.chatName, currentChat.chatCreator, currentChat.chatType)
         }
     }
 
     fun renameChat(name: String?) {
-        val currentChat = getChat().value!!
+        val currentChat = getChat().value
         viewModelScope.launch(Dispatchers.Default) {
             if (name.isNullOrBlank()) return@launch
             val newChat = currentChat.copy(chatName = name)

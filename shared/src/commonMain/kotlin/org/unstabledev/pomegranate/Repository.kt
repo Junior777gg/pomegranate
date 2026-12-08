@@ -137,29 +137,14 @@ object Repository {
                 return@withContext
             }
             val threeClients = mutableListOf<String>().apply {
-                add(clients.random())
-                add(clients.random())
-                add(clients.random())
-            }
-            if (clients.size == 1) {
-                val observer = availablePersons[clients.first()]?.first()
-                if (observer != null) {
-                    messagesList.forEach { message ->
-                        val currentMessage = message.apply {
-                            supData = Json.encodeToString(clients).encodeToByteArray()
-                        }
-                        observer.sendMessage(currentMessage)
+                for(i in 0 until 3){
+                    val client = clients.random()
+                    if (!contains(client) && client != myEmail){
+                        add(client)
                     }
-                } else {
-                    messagesList.forEach { message ->
-                        message.apply {
-                            supData = Json.encodeToString(clients).encodeToByteArray()
-                        }
-                    }
-                    startMessaging(clients.first(), messagesList)
                 }
-                return@withContext
             }
+            println(threeClients)
             threeClients.forEach { client ->
                 val observer = availablePersons[client]?.first()
                 if (observer != null) {

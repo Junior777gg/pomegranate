@@ -120,6 +120,7 @@ fun SearchableChatsPanel(
     val searchState = rememberTextFieldState()
     val searchText = searchState.text.toString().trim()
     val allChats by viewModel.chats.collectAsStateWithLifecycle(initialValue = emptyList())
+    println(allChats)
     val chats = remember(allChats, searchText) {
         if (searchText.isEmpty()) {
             allChats

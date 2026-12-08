@@ -102,15 +102,20 @@ class Observer(
 
                         sendCode((it[2] as Text).text)
 
-                        val chatDC = getChat(personEmail, messageDC)
+                        val chatDC = getChat(messageDC)
                         var canInsertMessage = true
-                        messageDC.apply {
-                            chatName = chatDC.chatName
-                            chatCreator = chatDC.chatCreator
+                        if (messageDC.chatType == ChatDC.Companion.ChatTypes.CHAT) {
+                            messageDC.apply {
+                                chatName = chatDC.chatName
+                                chatCreator = chatDC.chatCreator
+                            }
                         }
                         if (messageDC.chatType == ChatDC.Companion.ChatTypes.GROUP) {
                             if (!messagesDao.exist(messageDC.messageCreator, messageDC.time)) {
                                 Repository.sendInGroup(chatDC.personsEmails, mutableListOf(messageDC))
+                            }else{
+                                canInsertMessage = false
+                                println("already exist")
                             }
                         }
 
@@ -163,6 +168,9 @@ class Observer(
 
                         messageDC.isMine = false
                         messageDC.isDelivered = true
+                        /*
+                        * НУЖНО БУДЕТ ЧИСТИТЬ SUPDATA
+                        */
                         if (canInsertMessage) messagesDao.insert(messageDC)
                         AppTracer.trace("receive:$personEmail")
                     }
@@ -218,28 +226,32 @@ class Observer(
         }
     }
 
-    suspend fun getChat(emil: String, message: MessageDC): ChatDC {
-        var chat = chatDao.tryGet(message.chatType, emil).first()
-        if (chat != null) {
-            return chat
-        }
+    suspend fun getChat(message: MessageDC): ChatDC {
         if (message.chatType == ChatDC.Companion.ChatTypes.CHAT) {
-            val person = getPerson(emil)
+            var chat = chatDao.tryGet(message.chatType, personEmail).first()
+            if (chat != null) {
+                return chat
+            }
+            val person = getPerson(personEmail)
             chat = ChatDC(
-                chatCreator = emil,
+                chatCreator = personEmail,
                 chatType = message.chatType,
                 chatName = person.nickname ?: try {
                     Json.decodeFromString<Profile?>(person.profile!!)?.displayName!!
                 } catch (_: Exception) {
-                    emil
+                    personEmail
                 },
-                personsEmails = mutableListOf(emil),
+                personsEmails = mutableListOf(personEmail),
                 pinnedMessages = mutableListOf()
             )
             chatDao.upsert(chat)
             return chat
         } else {
-            val chat = ChatDC(
+            var chat = chatDao.tryGetWithName(message.chatName, message.chatType, message.chatCreator).first()
+            if (chat != null) {
+                return chat
+            }
+            chat = ChatDC(
                 chatName = message.chatName,
                 chatCreator = message.chatCreator,
                 chatType = message.chatType,

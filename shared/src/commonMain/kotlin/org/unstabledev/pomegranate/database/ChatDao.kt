@@ -14,7 +14,7 @@ interface ChatDao {
     @Insert
     suspend fun insert(chat: ChatDC)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(chat: ChatDC): Long
 
     suspend fun upsertAndGet(chat: ChatDC): Flow<ChatDC> {
@@ -30,6 +30,9 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat WHERE chatCreator = :chatCreator AND chatType = :chatType")
     fun tryGet(chatType: String, chatCreator: String): Flow<ChatDC?>
+
+    @Query("SELECT * FROM chat WHERE chatCreator = :chatCreator AND chatType = :chatType AND chatName = :name")
+    fun tryGetWithName(name: String, chatType: String, chatCreator: String): Flow<ChatDC?>
 
     @Query("SELECT * FROM chat WHERE personsEmails LIKE '%' || :email || '%'")
     fun getAllChatsWith(email: String): Flow<List<ChatDC>>
