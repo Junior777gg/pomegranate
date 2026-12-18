@@ -22,8 +22,8 @@ data class PersonDC(
 fun Profile.serialize(): String {
     return Json.encodeToString(this)
 }
-fun String.deserialize(): Profile{
-    return Json.decodeFromString(Profile.serializer(), this)
+fun String?.deserialize(): Profile?{
+    return Json.decodeFromString<Profile?>(this ?: "")
 }
 fun String.sha256(): String {
     val hash = SHA256().digest(this.encodeToByteArray())
