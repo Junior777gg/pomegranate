@@ -68,7 +68,7 @@ class Observer(
 
     private fun receive() {
         scope.launch {
-            channel.receiver.collect {
+            for(it in channel.receive){
                 lastAction = now().toEpochMilliseconds()
                 try {
                     if (it.size == 1 && it[0] is Text && deliverMap[(it[0] as Text).text] != null) {
@@ -92,8 +92,11 @@ class Observer(
                             is Files -> {
                                 val subDir = truncatedMessageDCType(messageDC.type)
                                 val targetDir = "${pomegranatePath}temp${if (subDir == null) "" else "/$subDir"}"
-                                val nameFile = KMPFile(targetDir, messageDC.data.decodeToString())
+                                var nameFile = KMPFile(targetDir, messageDC.data.decodeToString())
                                 nameFile.getParentFile()?.mkdirs()
+                                if (nameFile.exists()) {
+                                    nameFile = KMPFile(targetDir,  Random.nextInt().toString() + messageDC.data.decodeToString())
+                                }
                                 data.file.kmpCopyTo(nameFile)
                                 data.file.delete()
                                 messageDC.data = nameFile.getAbsolutePath().encodeToByteArray()

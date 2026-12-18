@@ -1,5 +1,6 @@
 package org.unstabledev.pomegranate.P2PUtils
 
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.unstabledev.pomegranate.platform.KMPFile
 
@@ -19,9 +20,9 @@ expect class Files(file: KMPFile) : Messages {
 
 expect class P2PChannel {
     val tempDir: String
-    val receiver: MutableSharedFlow<Array<Messages>>
+    val receive: Channel<Array<Messages>>
 
-    suspend fun send(vararg data: Any): Int
+    fun send(vararg data: Any): Unit
     fun closeChannel()
 }
 

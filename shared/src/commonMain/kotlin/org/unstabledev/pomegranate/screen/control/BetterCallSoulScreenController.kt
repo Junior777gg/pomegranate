@@ -38,7 +38,7 @@ class BetterCallSoulScreenController(
                 delay(100)
             }
             launch {
-                audioManager.channel!!.receiver.collect {
+                for(it in audioManager.channel!!.receive){
                     player.playChunk((it[0] as Bytes).bytes)
                 }
             }
@@ -51,7 +51,7 @@ class BetterCallSoulScreenController(
                 }
             }
             launch {
-                videoManager.channel!!.receiver.collect {
+                for(it in videoManager.channel!!.receive){
                     val bitmap = try {
                         val copy = (it[0] as Bytes).bytes.decodeToImageBitmap()
                         copy
